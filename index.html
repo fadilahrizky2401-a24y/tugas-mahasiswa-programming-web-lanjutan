@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Task Manager</title>
+  <script src="https://unpkg.com/vue@3"></script>
+
+  <style>
+    body {
+      font-family: Arial;
+      background:linear-gradient(135deg, #74ebd5, #9face6);
+      display: flex;
+      justify-content: center;
+      margin-top: 50px;
+      padding: 20px;
+    }
+    .container {
+        background: white;
+        padding: 80px;
+        border-radius: 15px;
+        width: 350px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+
+    .input-group {
+        display: flex;
+        gap: 5px;
+    }
+
+    input, button {
+        padding: 10px;
+        border-radius: 10px;
+        border: none;
+    }
+
+    button {
+        cursor: pointer;
+        background-color: cadetblue;
+        color: white;
+    }
+
+    li {
+        background-color: white;
+        margin-top: 10px;
+        padding: 10px;
+        border-radius: 8px;
+        display: flex;
+        justify-content: space-between;
+    }
+
+    .done {
+      text-decoration: line-through;
+      color: gray;
+    }
+    
+
+    li > button {
+      margin-left: 10px;
+      background: red;
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 25px;
+      height: 24px;
+      font-weight: bold;
+    }
+
+    /* 🔥 animasi lebih stabil */
+    .list-move {
+      transition: transform 0.35s ease;
+    }
+
+    .list-enter-active,
+    .list-leave-active {
+      transition: all 0.25s ease;
+    }
+
+    .list-enter-from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+
+    .list-leave-to {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    .list-leave-active {
+      position: absolute;
+    }
+  </style>
+</head>
+<body>
+
+<div id="app">
+  <h2>Apa yang sudah kamu lakukan?</h2>
+
+  <input v-model="newTask" placeholder="Tambah task" @keyup.enter="addTask">
+  <button @click="addTask">Tambah</button>
+
+  <!-- FILTER -->
+  <div style="margin-top: 15px;">
+    <button @click="filter='all'" :class="{active: filter==='all'}">Semua</button>
+    <button @click="filter='active'" :class="{active: filter==='active'}">Belum</button>
+    <button @click="filter='done'" :class="{active: filter==='done'}">Selesai</button>
+  </div>
+
+  <transition-group name="list" tag="ul">
+    <li v-for="task in filteredTasks" :key="task.id">
+
+      <input type="checkbox"
+             @change="toggleTask(task)"
+             :checked="task.done">
+
+      <span :class="{ done: task.done }">
+        {{ task.title }}
+      </span>
+
+      <button @click="deleteTask(task.id)">X</button>
+    </li>
+  </transition-group>
+
+</div>
+
+<script>
+const { createApp } = Vue;
+
+createApp({
+  data() {
+    return {
+      tasks: [],
+      newTask: '',
+      filter: 'all'
+    }
+  },
+
+  computed: {
+    sortedTasks() {
+      return [...this.tasks].sort((a, b) => {
+        // 1. belum selesai di atas
+        if (a.done !== b.done) {
+          return a.done ? 1 : -1;
+        }
+        // 2. yang terbaru di atas
+        return b.createdAt - a.createdAt;
+      });
+    },
+
+    filteredTasks() {
+      if (this.filter === 'active') {
+        return this.sortedTasks.filter(t => !t.done);
+      }
+      if (this.filter === 'done') {
+        return this.sortedTasks.filter(t => t.done);
+      }
+      return this.sortedTasks;
+    }
+  },
+
+  methods: {
+    async fetchTasks() {
+      const res = await fetch('http://localhost:3000/tasks');
+      const data = await res.json();
+
+      // 🔥 pastikan semua punya createdAt
+      this.tasks = data.map(t => ({
+        ...t,
+        createdAt: t.createdAt || Date.now()
+      }));
+    },
+
+    async addTask() {
+      if (!this.newTask.trim()) return;
+
+      await fetch('http://localhost:3000/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: this.newTask,
+          done: false,
+          createdAt: Date.now() // 🔥 kunci biar urutan rapi
+        })
+      });
+
+      this.newTask = '';
+      this.fetchTasks();
+    },
+
+    async deleteTask(id) {
+      await fetch(`http://localhost:3000/tasks/${id}`, {
+        method: 'DELETE'
+      });
+      this.fetchTasks();
+    },
+
+    async toggleTask(task) {
+      await fetch(`http://localhost:3000/tasks/${task.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...task,
+          done: !task.done
+        })
+      });
+      this.fetchTasks();
+    }
+  },
+
+  mounted() {
+    this.fetchTasks();
+  }
+}).mount('#app');
+</script>
+
+</body>
+</html>
